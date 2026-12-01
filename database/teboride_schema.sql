@@ -1,4 +1,4 @@
--- TeboRide MySQL 8 export. Import with: mysql -u root -p < teboride_export.sql
+-- TeboRide import schema for MySQL 8 and XAMPP/phpMyAdmin.
 CREATE DATABASE IF NOT EXISTS teboride CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE teboride;
 
@@ -59,7 +59,7 @@ CREATE TABLE IF NOT EXISTS driver_locations (
 CREATE TABLE IF NOT EXISTS fare_rules (
   id BINARY(16) NOT NULL PRIMARY KEY,
   service_class ENUM('STANDARD','COMFORT','XL','PREMIUM') NOT NULL,
-  currency CHAR(3) NOT NULL DEFAULT 'NGN',
+  currency CHAR(3) NOT NULL DEFAULT 'XAF',
   base_fare DECIMAL(12,2) NOT NULL,
   per_km DECIMAL(12,2) NOT NULL,
   per_minute DECIMAL(12,2) NOT NULL DEFAULT 0,
@@ -289,9 +289,61 @@ CREATE TABLE IF NOT EXISTS flyway_schema_history (
   installed_on TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   execution_time INT NOT NULL,
   success TINYINT(1) NOT NULL,
-  CONSTRAINT flyway_schema_history_pk PRIMARY KEY (installed_rank)
+  CONSTRAINT flyway_schema_history_pk PRIMARY KEY (installed_rank),
+  INDEX flyway_schema_history_s_idx (success)
 ) ENGINE=InnoDB;
-CREATE INDEX flyway_schema_history_s_idx ON flyway_schema_history (success);
-INSERT INTO flyway_schema_history
+INSERT IGNORE INTO flyway_schema_history
   (installed_rank, version, description, type, script, checksum, installed_by, execution_time, success)
-VALUES (1, '2', 'Cameroon ride hailing baseline', 'BASELINE', '<< Flyway Baseline >>', NULL, 'teboride-export', 0, 1);
+VALUES (1, '2', 'Cameroon ride hailing baseline', 'BASELINE', '<< Flyway Baseline >>', NULL, 'teboride-schema', 0, 1);
+
+-- Blueprint entities: rank subscriptions, driver lifecycle, payment and integrity.
+CREATE TABLE IF NOT EXISTS driver_ranks (
+ id BINARY(16) PRIMARY KEY, name ENUM('BRONZE','SILVER','GOLD') NOT NULL UNIQUE,
+ rank_weight DECIMAL(5,2) NOT NULL, registration_fee_xaf INT UNSIGNED NOT NULL,
+ monthly_fee_xaf INT UNSIGNED NOT NULL, visibility_weight DECIMAL(5,2) NOT NULL,
+ INDEX ix_rank_weight(rank_weight)
+) ENGINE=InnoDB;
+INSERT IGNORE INTO driver_ranks (id, name, rank_weight, registration_fee_xaf, monthly_fee_xaf, visibility_weight) VALUES
+(UNHEX(REPLACE(UUID(), '-', '')),'BRONZE',1.00,10000,5000,1.00),
+(UNHEX(REPLACE(UUID(), '-', '')),'SILVER',2.00,20000,10000,2.00),
+(UNHEX(REPLACE(UUID(), '-', '')),'GOLD',3.00,35000,18000,3.00);
+CREATE TABLE IF NOT EXISTS drivers (
+ user_id BINARY(16) PRIMARY KEY, rank_id BINARY(16) NULL,
+ account_status ENUM('PENDING_ADMIN_APPROVAL','PENDING_PAYMENT','ACTIVE','SUSPENDED','EXPIRED') NOT NULL DEFAULT 'PENDING_ADMIN_APPROVAL',
+ availability ENUM('OFFLINE','AVAILABLE','OCCUPIED') NOT NULL DEFAULT 'OFFLINE',
+ average_rating DECIMAL(3,2) NOT NULL DEFAULT 5.00, approved_at DATETIME NULL,
+ CONSTRAINT fk_drivers_user FOREIGN KEY(user_id) REFERENCES users(id),
+ CONSTRAINT fk_drivers_rank FOREIGN KEY(rank_id) REFERENCES driver_ranks(id),
+ INDEX ix_driver_visibility(account_status,availability,rank_id,average_rating)
+) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS subscriptions (
+ id BINARY(16) PRIMARY KEY, driver_id BINARY(16) NOT NULL, rank_id BINARY(16) NOT NULL,
+ status ENUM('PENDING_PAYMENT','ACTIVE','SUSPENDED','EXPIRED') NOT NULL,
+ start_date DATE NULL, end_date DATE NULL, grace_started_at DATETIME NULL,
+ initial_fee_xaf INT UNSIGNED NOT NULL, renewal_fee_xaf INT UNSIGNED NOT NULL,
+ CONSTRAINT fk_subscription_driver FOREIGN KEY(driver_id) REFERENCES drivers(user_id),
+ CONSTRAINT fk_subscription_rank FOREIGN KEY(rank_id) REFERENCES driver_ranks(id),
+ INDEX ix_subscription_expiry(status,end_date,grace_started_at)
+) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS passengers (
+ user_id BINARY(16) PRIMARY KEY, created_at TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+ CONSTRAINT fk_passenger_user FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS reactivation_orders (
+ id BINARY(16) PRIMARY KEY, passenger_id BINARY(16) NOT NULL,
+ provider ENUM('CAMPAY','MONETBIL') NOT NULL, provider_reference VARCHAR(160) NOT NULL UNIQUE,
+ amount_xaf INT UNSIGNED NOT NULL DEFAULT 2500,
+ status ENUM('PENDING','PAID','FAILED') NOT NULL DEFAULT 'PENDING',
+ created_at TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6), paid_at DATETIME NULL,
+ CONSTRAINT fk_reactivation_passenger FOREIGN KEY(passenger_id) REFERENCES passengers(user_id),
+ CONSTRAINT chk_reactivation_fixed_fee CHECK(amount_xaf=2500), INDEX ix_reactivation_lookup(status,created_at)
+) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS driver_activity_logs (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, driver_id BINARY(16) NOT NULL,
+ activity_type ENUM('ONLINE','OFFLINE','TRIP_COMPLETED') NOT NULL,
+ occurred_at TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6), trip_id BINARY(16) NULL,
+ CONSTRAINT fk_activity_driver FOREIGN KEY(driver_id) REFERENCES drivers(user_id),
+ INDEX ix_activity_driver_time(driver_id,occurred_at)
+) ENGINE=InnoDB;
+
+

@@ -1,141 +1,35 @@
 import React, { useState } from 'react';
-import { Navigation, Menu, X, ArrowUpRight, ShieldCheck, UserCheck, Bike } from 'lucide-react';
+import { Bike, CarFront, Menu, Navigation, X, ArrowUpRight } from 'lucide-react';
+import { translations } from '../translations';
 
-export default function Navbar({ onOpenAuth, lang, setLang }) {
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-
-  const t = {
-    en: {
-      services: 'Services & Fares',
-      safety: 'Safety & Trust',
-      handshake: 'PIN Handshake',
-      payments: 'MoMo & Payments',
-      drivers: 'For Drivers',
-      cities: 'Cities',
-      faq: 'FAQ',
-      driveCta: 'Drive with Us',
-      verifyCta: 'Get Verified',
-      activeBadge: 'Live in Douala & Yaoundé',
-    },
-    fr: {
-      services: 'Services & Tarifs',
-      safety: 'Sécurité & Confiance',
-      handshake: 'Handshake PIN',
-      payments: 'MoMo & Paiements',
-      drivers: 'Pour Chauffeurs',
-      cities: 'Villes',
-      faq: 'FAQ',
-      driveCta: 'Devenir Chauffeur',
-      verifyCta: 'Vérifier Mon Compte',
-      activeBadge: 'En service à Douala & Yaoundé',
-    },
-  }[lang];
-
-  return (
-    <header className="sticky top-0 z-40 bg-[#fbfcf9]/90 backdrop-blur-md border-b border-[#0e302a]/10 transition-all">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
-        {/* Brand */}
-        <div className="flex items-center gap-6">
-          <a href="#home" className="flex items-center gap-2.5 text-[#0e302a] font-display font-extrabold text-2xl tracking-tight">
-            <span className="w-10 h-10 rounded-xl bg-[#0e302a] flex items-center justify-center text-[#c5f36b] shadow-sm">
-              <Navigation className="w-5 h-5 fill-current" />
-            </span>
-            <span>
-              Tebo<span className="text-[#80a941]">Ride</span>
-            </span>
-          </a>
-
-          {/* City Status Pill */}
-          <div className="hidden lg:flex items-center gap-2 px-3 py-1 rounded-full bg-[#0e302a]/5 border border-[#0e302a]/10 text-xs font-semibold text-[#0e302a]">
-            <span className="w-2 h-2 rounded-full bg-[#10b981] animate-pulse"></span>
-            <span>{t.activeBadge}</span>
-          </div>
+export default function Navbar({ lang, setLang, navigate }) {
+  const [open, setOpen] = useState(false);
+  const t=translations[lang].nav;
+  const links=[['#how',t.how],['#fleet',t.fleet],['#safety',t.safety],['#ranks',t.ranks]];
+  const go=(path)=>{setOpen(false); navigate(path)};
+  return <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/85 backdrop-blur-xl">
+    <div className="mx-auto flex h-[72px] max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
+      <a href="/" onClick={e=>{e.preventDefault();go('/')}} className="flex items-center gap-2.5 text-slate-900">
+        <span className="grid h-10 w-10 place-items-center rounded-xl bg-slate-900 text-amber-400"><Navigation size={21}/></span>
+        <span className="font-display text-xl font-extrabold tracking-tight">TeboRide<span className="ml-1.5 align-middle rounded-full bg-slate-100 px-2 py-1 text-[9px] font-bold uppercase tracking-wide text-slate-500">by TeboTech</span></span>
+      </a>
+      <nav className="hidden items-center gap-7 md:flex">{links.map(([href,label])=><a key={href} href={href} className="text-sm font-semibold text-slate-600 transition hover:text-slate-950">{label}</a>)}</nav>
+      <div className="hidden items-center gap-3 md:flex">
+        <div className="flex rounded-lg border border-slate-200 p-1" aria-label="Language">
+          {['en','fr'].map(code=><button key={code} onClick={()=>setLang(code)} className={`rounded-md px-2 py-1 text-[11px] font-extrabold uppercase ${lang===code?'bg-slate-900 text-white':'text-slate-500'}`}>{code}</button>)}
         </div>
-
-        {/* Desktop Navigation Links */}
-        <nav className="hidden md:flex items-center gap-7 text-sm font-semibold text-[#4a5f57]">
-          <a href="#fares" className="hover:text-[#0e302a] transition-colors">{t.services}</a>
-          <a href="#safety" className="hover:text-[#0e302a] transition-colors">{t.safety}</a>
-          <a href="#handshake" className="hover:text-[#0e302a] transition-colors">{t.handshake}</a>
-          <a href="#payments" className="hover:text-[#0e302a] transition-colors">{t.payments}</a>
-          <a href="#drivers" className="hover:text-[#0e302a] transition-colors">{t.drivers}</a>
-          <a href="#cities" className="hover:text-[#0e302a] transition-colors">{t.cities}</a>
-          <a href="#faq" className="hover:text-[#0e302a] transition-colors">{t.faq}</a>
-        </nav>
-
-        {/* Action CTAs & Language Switcher */}
-        <div className="flex items-center gap-3">
-          {/* Language toggle */}
-          <button
-            onClick={() => setLang(lang === 'en' ? 'fr' : 'en')}
-            className="px-2.5 py-1 text-xs font-bold rounded-lg border border-[#0e302a]/15 text-[#0e302a] hover:bg-[#0e302a]/5 transition-colors"
-            title="Switch Language / Changer de langue"
-          >
-            {lang === 'en' ? 'FR' : 'EN'}
-          </button>
-
-          <button
-            onClick={() => onOpenAuth('DRIVER')}
-            className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#0e302a] hover:text-[#18473e] hover:bg-[#0e302a]/5 rounded-lg transition-colors"
-          >
-            <Bike className="w-4 h-4 text-[#80a941]" />
-            <span>{t.driveCta}</span>
-          </button>
-
-          <button
-            onClick={() => onOpenAuth('RIDER')}
-            className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#0e302a] text-white hover:bg-[#18473e] rounded-xl text-xs font-bold shadow-sm transition-all hover:shadow"
-          >
-            <ShieldCheck className="w-4 h-4 text-[#c5f36b]" />
-            <span>{t.verifyCta}</span>
-            <ArrowUpRight className="w-3.5 h-3.5 text-[#c5f36b]" />
-          </button>
-
-          {/* Mobile hamburger */}
-          <button
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="md:hidden p-2 text-[#0e302a] hover:bg-[#0e302a]/5 rounded-lg"
-            aria-label="Toggle Navigation Menu"
-          >
-            {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
-          </button>
-        </div>
+        <button onClick={()=>go('/login')} className="px-2 py-2 text-sm font-bold text-slate-700 hover:text-slate-950">{t.login}</button>
+        <button onClick={()=>go('/register/passenger')} className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 text-sm font-extrabold text-slate-950 shadow-sm transition hover:bg-amber-400">{t.book}<ArrowUpRight size={16}/></button>
       </div>
-
-      {/* Mobile Drawer */}
-      {mobileMenuOpen && (
-        <div className="md:hidden bg-white border-b border-[#0e302a]/10 px-6 py-5 shadow-lg space-y-4 animate-in slide-in-from-top-2">
-          <div className="flex items-center gap-2 py-1 text-xs font-semibold text-[#0e302a]">
-            <span className="w-2 h-2 rounded-full bg-[#10b981] animate-pulse"></span>
-            <span>{t.activeBadge}</span>
-          </div>
-          <div className="flex flex-col gap-3 font-semibold text-sm text-[#4a5f57]">
-            <a href="#fares" onClick={() => setMobileMenuOpen(false)} className="hover:text-[#0e302a] py-1">{t.services}</a>
-            <a href="#safety" onClick={() => setMobileMenuOpen(false)} className="hover:text-[#0e302a] py-1">{t.safety}</a>
-            <a href="#handshake" onClick={() => setMobileMenuOpen(false)} className="hover:text-[#0e302a] py-1">{t.handshake}</a>
-            <a href="#payments" onClick={() => setMobileMenuOpen(false)} className="hover:text-[#0e302a] py-1">{t.payments}</a>
-            <a href="#drivers" onClick={() => setMobileMenuOpen(false)} className="hover:text-[#0e302a] py-1">{t.drivers}</a>
-            <a href="#cities" onClick={() => setMobileMenuOpen(false)} className="hover:text-[#0e302a] py-1">{t.cities}</a>
-            <a href="#faq" onClick={() => setMobileMenuOpen(false)} className="hover:text-[#0e302a] py-1">{t.faq}</a>
-          </div>
-          <div className="pt-3 border-t border-gray-100 flex flex-col gap-2.5">
-            <button
-              onClick={() => { setMobileMenuOpen(false); onOpenAuth('DRIVER'); }}
-              className="w-full flex items-center justify-center gap-2 py-2.5 border border-[#0e302a]/20 rounded-xl text-xs font-bold text-[#0e302a]"
-            >
-              <Bike className="w-4 h-4 text-[#80a941]" />
-              <span>{t.driveCta}</span>
-            </button>
-            <button
-              onClick={() => { setMobileMenuOpen(false); onOpenAuth('RIDER'); }}
-              className="w-full flex items-center justify-center gap-2 py-2.5 bg-[#0e302a] text-white rounded-xl text-xs font-bold shadow"
-            >
-              <ShieldCheck className="w-4 h-4 text-[#c5f36b]" />
-              <span>{t.verifyCta}</span>
-            </button>
-          </div>
-        </div>
-      )}
-    </header>
-  );
+      <div className="flex items-center gap-2 md:hidden">
+        <button onClick={()=>setLang(lang==='en'?'fr':'en')} className="rounded-lg border border-slate-200 px-2.5 py-2 text-xs font-extrabold uppercase text-slate-700">{lang}</button>
+        <button onClick={()=>setOpen(!open)} className="rounded-lg p-2 text-slate-900" aria-label={open?'Close menu':'Open menu'}>{open?<X/>:<Menu/>}</button>
+      </div>
+    </div>
+    {open&&<div className="border-t border-slate-100 bg-white px-4 pb-5 pt-3 shadow-lg md:hidden">
+      {links.map(([href,label])=><a key={href} href={href} onClick={()=>setOpen(false)} className="block border-b border-slate-100 py-3 text-sm font-semibold text-slate-700">{label}</a>)}
+      <div className="mt-4 grid grid-cols-2 gap-2"><button onClick={()=>go('/login')} className="rounded-xl border border-slate-200 py-3 text-sm font-bold text-slate-800">{t.login}</button><button onClick={()=>go('/register/passenger')} className="rounded-xl bg-amber-500 py-3 text-sm font-extrabold text-slate-950">{t.book}</button></div>
+      <button onClick={()=>go('/register/driver')} className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 py-3 text-sm font-bold text-white"><Bike size={17}/>{t.driver}</button>
+    </div>}
+  </header>
 }

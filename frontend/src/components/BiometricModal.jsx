@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Camera, X, ShieldCheck, Check, AlertCircle, UserRound, ArrowRight, RefreshCw, Upload } from 'lucide-react';
 import { api } from '../api';
+import imageCompression from 'browser-image-compression';
 
 export default function BiometricModal({ initialRole = 'RIDER', onClose, lang }) {
   const [role, setRole] = useState(initialRole);
@@ -36,7 +37,7 @@ export default function BiometricModal({ initialRole = 'RIDER', onClose, lang })
     } catch (err) {
       setError(
         lang === 'fr'
-          ? 'Accès caméra refusé. Vous pouvez autoriser la caméra ou téléverser un fichier photo ci-dessous.'
+          ? 'AccÃ¨s camÃ©ra refusÃ©. Vous pouvez autoriser la camÃ©ra ou tÃ©lÃ©verser un fichier photo ci-dessous.'
           : 'Camera access denied. Please allow camera permissions or upload a selfie file below.'
       );
       setCameraActive(false);
@@ -60,7 +61,7 @@ export default function BiometricModal({ initialRole = 'RIDER', onClose, lang })
   const handleSnapPhoto = () => {
     const video = videoRef.current;
     if (!video || !video.videoWidth) {
-      setError(lang === 'fr' ? 'La caméra s’initialise...' : 'Camera is still loading...');
+      setError(lang === 'fr' ? 'La camÃ©ra sâ€™initialise...' : 'Camera is still loading...');
       return;
     }
     const canvas = document.createElement('canvas');
@@ -97,11 +98,11 @@ export default function BiometricModal({ initialRole = 'RIDER', onClose, lang })
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!capturedBlob) {
-      setError(lang === 'fr' ? 'Veuillez prendre une photo ou téléverser un selfie.' : 'Please take a photo or upload a selfie.');
+      setError(lang === 'fr' ? 'Veuillez prendre une photo ou tÃ©lÃ©verser un selfie.' : 'Please take a photo or upload a selfie.');
       return;
     }
     if (role === 'DRIVER' && !licenseNumber.trim()) {
-      setError(lang === 'fr' ? 'Le numéro de permis de conduire est requis pour les chauffeurs.' : 'Driver license number is required.');
+      setError(lang === 'fr' ? 'Le numÃ©ro de permis de conduire est requis pour les chauffeurs.' : 'Driver license number is required.');
       return;
     }
 
@@ -110,7 +111,8 @@ export default function BiometricModal({ initialRole = 'RIDER', onClose, lang })
     try {
       // Format phone without spaces for E.164 regex \\+[1-9][0-9]{7,14}
       const formattedPhone = phone.replace(/\s+/g, '');
-      const result = await api.registerFace(role, fullName.trim(), formattedPhone, licenseNumber.trim(), capturedBlob);
+      const compressedSelfie = await imageCompression(capturedBlob, { maxSizeMB: 0.48, maxWidthOrHeight: 1280, useWebWorker: true });
+      const result = await api.registerFace(role, fullName.trim(), formattedPhone, licenseNumber.trim(), compressedSelfie);
       setSuccessResult(result);
     } catch (err) {
       setError(err.message || 'Biometric verification failed. Please check network/API status.');
@@ -122,13 +124,13 @@ export default function BiometricModal({ initialRole = 'RIDER', onClose, lang })
   const t = {
     en: {
       modalTitle: 'Biometric Face Verification',
-      modalEyebrow: 'AWS REKOGNITION · ONE PERSON, ONE ACCOUNT',
+      modalEyebrow: 'AWS REKOGNITION Â· ONE PERSON, ONE ACCOUNT',
       modalDesc: 'Protecting everyone on the road. We verify your face to eliminate duplicate accounts and burner SIMs.',
       roleLabel: 'REGISTERING AS',
       riderRole: 'Passenger (Rider)',
       driverRole: 'Driver (Moto or Car)',
       nameLabel: 'FULL LEGAL NAME (CNI)',
-      namePlaceholder: 'e.g. Samuel Eto’o',
+      namePlaceholder: 'e.g. Samuel Etoâ€™o',
       phoneLabel: 'CAMEROON PHONE NUMBER',
       phonePlaceholder: '+237 6XX XXX XXX',
       licenseLabel: 'DRIVER LICENSE NUMBER',
@@ -143,26 +145,26 @@ export default function BiometricModal({ initialRole = 'RIDER', onClose, lang })
       privacyNote: 'Biometric vectors are encrypted and retained strictly per platform safety terms.',
     },
     fr: {
-      modalTitle: 'Vérification Biométrique Faciale',
-      modalEyebrow: 'AWS REKOGNITION · UNE PERSONNE, UN COMPTE',
-      modalDesc: 'Pour la sécurité de tous. Nous vérifions votre visage pour éliminer les faux profils et cartes SIM jetables.',
-      roleLabel: 'VOUS ÊTES',
+      modalTitle: 'VÃ©rification BiomÃ©trique Faciale',
+      modalEyebrow: 'AWS REKOGNITION Â· UNE PERSONNE, UN COMPTE',
+      modalDesc: 'Pour la sÃ©curitÃ© de tous. Nous vÃ©rifions votre visage pour Ã©liminer les faux profils et cartes SIM jetables.',
+      roleLabel: 'VOUS ÃŠTES',
       riderRole: 'Passager (Client)',
       driverRole: 'Conducteur (Moto ou Voiture)',
-      nameLabel: 'NOM ET PRÉNOM (CONFORME CNI)',
-      namePlaceholder: 'ex. Samuel Eto’o',
-      phoneLabel: 'NUMÉRO DE TÉLÉPHONE DU CAMEROUN',
+      nameLabel: 'NOM ET PRÃ‰NOM (CONFORME CNI)',
+      namePlaceholder: 'ex. Samuel Etoâ€™o',
+      phoneLabel: 'NUMÃ‰RO DE TÃ‰LÃ‰PHONE DU CAMEROUN',
       phonePlaceholder: '+237 6XX XXX XXX',
-      licenseLabel: 'NUMÉRO DU PERMIS DE CONDUIRE',
+      licenseLabel: 'NUMÃ‰RO DU PERMIS DE CONDUIRE',
       licensePlaceholder: 'ex. LT-2024-88912',
-      snapBtn: 'Prendre la Photo de Vérification',
+      snapBtn: 'Prendre la Photo de VÃ©rification',
       retakeBtn: 'Reprendre la Photo',
       uploadBtn: 'Ou importer une image',
-      submitBtn: 'Valider Mon Inscription Biométrique',
+      submitBtn: 'Valider Mon Inscription BiomÃ©trique',
       submitting: 'Indexation faciale AWS Rekognition...',
-      successTitle: 'Profil Biométrique Enregistré !',
-      successDesc: 'Votre visage a été vérifié et indexé avec succès. Bienvenue sur TeboRide.',
-      privacyNote: 'Données biométriques chiffrées selon les normes légales en vigueur.',
+      successTitle: 'Profil BiomÃ©trique EnregistrÃ© !',
+      successDesc: 'Votre visage a Ã©tÃ© vÃ©rifiÃ© et indexÃ© avec succÃ¨s. Bienvenue sur TeboRide.',
+      privacyNote: 'DonnÃ©es biomÃ©triques chiffrÃ©es selon les normes lÃ©gales en vigueur.',
     },
   }[lang];
 
@@ -209,7 +211,7 @@ export default function BiometricModal({ initialRole = 'RIDER', onClose, lang })
               <p className="text-xs text-[#4a5f57]">{t.successDesc}</p>
             </div>
             <div className="text-[11px] font-mono bg-white p-2.5 rounded-xl border border-gray-200 text-[#0e302a]">
-              User ID: {successResult.userId || 'VERIFIED-01'} · Status: {successResult.verificationStatus || 'ACTIVE'}
+              User ID: {successResult.userId || 'VERIFIED-01'} Â· Status: {successResult.verificationStatus || 'ACTIVE'}
             </div>
             <button
               onClick={onClose}
@@ -414,3 +416,4 @@ export default function BiometricModal({ initialRole = 'RIDER', onClose, lang })
     </div>
   );
 }
+
