@@ -1,4 +1,4 @@
-﻿package com.teboride.api.trip;
+package com.teboride.api.trip;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;

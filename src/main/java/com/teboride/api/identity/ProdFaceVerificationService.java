@@ -1,4 +1,4 @@
-﻿package com.teboride.api.identity;
+package com.teboride.api.identity;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;

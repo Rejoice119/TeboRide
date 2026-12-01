@@ -1,4 +1,4 @@
-﻿package com.teboride.api.identity;
+package com.teboride.api.identity;
 
 import java.util.Optional;
 

@@ -1,4 +1,4 @@
-﻿package com.teboride.api.subscription;
+package com.teboride.api.subscription;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;

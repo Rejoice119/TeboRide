@@ -1,4 +1,4 @@
-﻿package com.teboride.api.fare;
+package com.teboride.api.fare;
 
 import org.springframework.stereotype.Service;
 import java.math.BigDecimal;
