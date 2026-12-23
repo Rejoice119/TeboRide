@@ -1,0 +1,6 @@
+deepface
+fastapi
+uvicorn
+python-multipart
+tf-keras
+pytesseract

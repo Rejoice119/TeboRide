@@ -6,3 +6,8 @@ dist/
 .vscode/
 *.iml
 *.log
+build-run/
+teboride-face-service/venv/
+teboride-face-service/passenger_faces_db/
+__pycache__/
+*.py[cod]
