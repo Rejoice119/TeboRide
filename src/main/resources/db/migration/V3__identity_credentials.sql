@@ -1,0 +1,3 @@
+ALTER TABLE users
+  ADD COLUMN password_hash VARCHAR(100) NULL,
+  ADD COLUMN quick_pin_hash VARCHAR(100) NULL;

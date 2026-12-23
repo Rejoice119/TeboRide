@@ -1,419 +1,45 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { Camera, X, ShieldCheck, Check, AlertCircle, UserRound, ArrowRight, RefreshCw, Upload } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { AlertCircle, Check, ShieldCheck, X } from 'lucide-react';
 import { api } from '../api';
-import imageCompression from 'browser-image-compression';
+import BiometricVerification from './BiometricVerification';
 
-export default function BiometricModal({ initialRole = 'RIDER', onClose, lang }) {
+const copy = {
+  en: { title: 'Biometric identity verification', subtitle: 'Verify your identity to continue registration.', role: 'Registering as', rider: 'Passenger', driver: 'Driver', name: 'Full legal name (as printed on ID)', phone: 'Cameroon phone number', license: 'Driver license number', documentNumber: 'ID / passport number', password: 'Password (at least 8 characters)', pin: '4-digit quick access PIN', next: 'Create account', saving: 'Creating your account…', success: 'Account created', close: 'Close', required: 'Complete the biometric verification first.' },
+  fr: { title: 'Vérification biométrique', subtitle: 'Vérifiez votre identité pour poursuivre l’inscription.', role: 'Inscription comme', rider: 'Passager', driver: 'Chauffeur', name: 'Nom complet (comme sur la pièce)', phone: 'Numéro camerounais', license: 'Numéro du permis', documentNumber: 'Numéro CNI / passeport', password: 'Mot de passe (8 caractères minimum)', pin: 'Code PIN rapide à 4 chiffres', next: 'Créer le compte', saving: 'Création du compte…', success: 'Compte créé', close: 'Fermer', required: 'Veuillez d’abord vérifier votre identité.' },
+};
+
+export default function BiometricModal({ initialRole = 'RIDER', onClose, lang = 'en' }) {
+  const t = copy[lang] || copy.en;
   const [role, setRole] = useState(initialRole);
-  const [fullName, setFullName] = useState('');
+  const [name, setName] = useState('');
   const [phone, setPhone] = useState('+237 6');
-  const [licenseNumber, setLicenseNumber] = useState('');
-  const [cameraActive, setCameraActive] = useState(false);
-  const [capturedBlob, setCapturedBlob] = useState(null);
-  const [capturedPreview, setCapturedPreview] = useState(null);
-  const [loading, setLoading] = useState(false);
+  const [license, setLicense] = useState('');
+  const [documentNumber, setDocumentNumber] = useState('');
+  const [password, setPassword] = useState('');
+  const [quickPin, setQuickPin] = useState('');
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const [successResult, setSuccessResult] = useState(null);
-
-  const videoRef = useRef(null);
-  const streamRef = useRef(null);
-  const fileInputRef = useRef(null);
-
-  // Initialize camera stream
-  const startCamera = async () => {
-    setError('');
-    setCapturedBlob(null);
-    setCapturedPreview(null);
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
-        audio: false,
-      });
-      streamRef.current = stream;
-      setCameraActive(true);
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-      }
-    } catch (err) {
-      setError(
-        lang === 'fr'
-          ? 'AccÃ¨s camÃ©ra refusÃ©. Vous pouvez autoriser la camÃ©ra ou tÃ©lÃ©verser un fichier photo ci-dessous.'
-          : 'Camera access denied. Please allow camera permissions or upload a selfie file below.'
-      );
-      setCameraActive(false);
-    }
-  };
-
-  const stopCamera = () => {
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((track) => track.stop());
-      streamRef.current = null;
-    }
-    setCameraActive(false);
-  };
+  const [registered, setRegistered] = useState(null);
 
   useEffect(() => {
-    startCamera();
-    return () => stopCamera();
-  }, []);
+    const onKey = (event) => event.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
 
-  // Capture frame from video stream to blob
-  const handleSnapPhoto = () => {
-    const video = videoRef.current;
-    if (!video || !video.videoWidth) {
-      setError(lang === 'fr' ? 'La camÃ©ra sâ€™initialise...' : 'Camera is still loading...');
-      return;
-    }
-    const canvas = document.createElement('canvas');
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    const ctx = canvas.getContext('2d');
-    ctx.drawImage(video, 0, 0);
+  const registration = { role, fullName: name.trim(), phoneNumber: phone.replace(/\s+/g, ''), licenseNumber: license.trim(), documentNumber: documentNumber.trim(), password, quickPin };
 
-    canvas.toBlob(
-      (blob) => {
-        if (blob) {
-          setCapturedBlob(blob);
-          setCapturedPreview(URL.createObjectURL(blob));
-          stopCamera();
-        }
-      },
-      'image/jpeg',
-      0.9
-    );
-  };
-
-  // File upload fallback
-  const handleFileUpload = (e) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      setCapturedBlob(file);
-      setCapturedPreview(URL.createObjectURL(file));
-      stopCamera();
-      setError('');
-    }
-  };
-
-  // Submit to AWS Rekognition via API
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (!capturedBlob) {
-      setError(lang === 'fr' ? 'Veuillez prendre une photo ou tÃ©lÃ©verser un selfie.' : 'Please take a photo or upload a selfie.');
-      return;
-    }
-    if (role === 'DRIVER' && !licenseNumber.trim()) {
-      setError(lang === 'fr' ? 'Le numÃ©ro de permis de conduire est requis pour les chauffeurs.' : 'Driver license number is required.');
-      return;
-    }
-
-    setLoading(true);
-    setError('');
-    try {
-      // Format phone without spaces for E.164 regex \\+[1-9][0-9]{7,14}
-      const formattedPhone = phone.replace(/\s+/g, '');
-      const compressedSelfie = await imageCompression(capturedBlob, { maxSizeMB: 0.48, maxWidthOrHeight: 1280, useWebWorker: true });
-      const result = await api.registerFace(role, fullName.trim(), formattedPhone, licenseNumber.trim(), compressedSelfie);
-      setSuccessResult(result);
-    } catch (err) {
-      setError(err.message || 'Biometric verification failed. Please check network/API status.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const t = {
-    en: {
-      modalTitle: 'Biometric Face Verification',
-      modalEyebrow: 'AWS REKOGNITION Â· ONE PERSON, ONE ACCOUNT',
-      modalDesc: 'Protecting everyone on the road. We verify your face to eliminate duplicate accounts and burner SIMs.',
-      roleLabel: 'REGISTERING AS',
-      riderRole: 'Passenger (Rider)',
-      driverRole: 'Driver (Moto or Car)',
-      nameLabel: 'FULL LEGAL NAME (CNI)',
-      namePlaceholder: 'e.g. Samuel Etoâ€™o',
-      phoneLabel: 'CAMEROON PHONE NUMBER',
-      phonePlaceholder: '+237 6XX XXX XXX',
-      licenseLabel: 'DRIVER LICENSE NUMBER',
-      licensePlaceholder: 'e.g. LT-2024-88912',
-      snapBtn: 'Take Verification Photo',
-      retakeBtn: 'Retake Photo',
-      uploadBtn: 'Or upload image file',
-      submitBtn: 'Submit Biometric Verification',
-      submitting: 'Indexing face on AWS Rekognition...',
-      successTitle: 'Biometric Profile Registered!',
-      successDesc: 'Your face has been verified and indexed securely. Welcome to TeboRide.',
-      privacyNote: 'Biometric vectors are encrypted and retained strictly per platform safety terms.',
-    },
-    fr: {
-      modalTitle: 'VÃ©rification BiomÃ©trique Faciale',
-      modalEyebrow: 'AWS REKOGNITION Â· UNE PERSONNE, UN COMPTE',
-      modalDesc: 'Pour la sÃ©curitÃ© de tous. Nous vÃ©rifions votre visage pour Ã©liminer les faux profils et cartes SIM jetables.',
-      roleLabel: 'VOUS ÃŠTES',
-      riderRole: 'Passager (Client)',
-      driverRole: 'Conducteur (Moto ou Voiture)',
-      nameLabel: 'NOM ET PRÃ‰NOM (CONFORME CNI)',
-      namePlaceholder: 'ex. Samuel Etoâ€™o',
-      phoneLabel: 'NUMÃ‰RO DE TÃ‰LÃ‰PHONE DU CAMEROUN',
-      phonePlaceholder: '+237 6XX XXX XXX',
-      licenseLabel: 'NUMÃ‰RO DU PERMIS DE CONDUIRE',
-      licensePlaceholder: 'ex. LT-2024-88912',
-      snapBtn: 'Prendre la Photo de VÃ©rification',
-      retakeBtn: 'Reprendre la Photo',
-      uploadBtn: 'Ou importer une image',
-      submitBtn: 'Valider Mon Inscription BiomÃ©trique',
-      submitting: 'Indexation faciale AWS Rekognition...',
-      successTitle: 'Profil BiomÃ©trique EnregistrÃ© !',
-      successDesc: 'Votre visage a Ã©tÃ© vÃ©rifiÃ© et indexÃ© avec succÃ¨s. Bienvenue sur TeboRide.',
-      privacyNote: 'DonnÃ©es biomÃ©triques chiffrÃ©es selon les normes lÃ©gales en vigueur.',
-    },
-  }[lang];
-
-  return (
-    <div
-      className="fixed inset-0 z-50 bg-[#0e302a]/70 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 relative shadow-2xl space-y-5 animate-in fade-in zoom-in-95 my-8">
-        
-        {/* Close Button */}
-        <button
-          onClick={onClose}
-          className="absolute top-5 right-5 p-2 rounded-xl text-gray-400 hover:text-[#0e302a] hover:bg-gray-100 transition-colors"
-          aria-label="Close"
-        >
-          <X className="w-5 h-5" />
-        </button>
-
-        {/* Modal Header */}
-        <div className="space-y-1.5 pr-8">
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#0e302a]/5 text-[#0e302a] text-[10px] font-extrabold uppercase tracking-wider">
-            <ShieldCheck className="w-3.5 h-3.5 text-[#80a941]" />
-            <span>{t.modalEyebrow}</span>
-          </div>
-          <h3 className="text-xl sm:text-2xl font-extrabold font-display text-[#0e302a]">
-            {t.modalTitle}
-          </h3>
-          <p className="text-xs text-[#556960] leading-relaxed">
-            {t.modalDesc}
-          </p>
-        </div>
-
-        {/* Success View */}
-        {successResult ? (
-          <div className="p-6 bg-[#f0f6e8] border border-[#c5f36b] rounded-2xl text-center space-y-4">
-            <div className="w-16 h-16 rounded-full bg-[#c5f36b] text-[#0e302a] flex items-center justify-center mx-auto shadow-md">
-              <Check className="w-8 h-8 stroke-[3]" />
-            </div>
-            <div className="space-y-1">
-              <h4 className="text-lg font-bold font-display text-[#0e302a]">{t.successTitle}</h4>
-              <p className="text-xs text-[#4a5f57]">{t.successDesc}</p>
-            </div>
-            <div className="text-[11px] font-mono bg-white p-2.5 rounded-xl border border-gray-200 text-[#0e302a]">
-              User ID: {successResult.userId || 'VERIFIED-01'} Â· Status: {successResult.verificationStatus || 'ACTIVE'}
-            </div>
-            <button
-              onClick={onClose}
-              className="w-full py-3 bg-[#0e302a] text-white rounded-xl text-xs font-bold shadow hover:bg-[#18473e] transition-all"
-            >
-              Continue to TeboRide
-            </button>
-          </div>
-        ) : (
-          /* Form & Camera View */
-          <form onSubmit={handleSubmit} className="space-y-4">
-            
-            {/* Role Switcher */}
-            <div className="space-y-1">
-              <label className="text-[10px] font-extrabold text-[#6e8077] uppercase tracking-wider">
-                {t.roleLabel}
-              </label>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setRole('RIDER')}
-                  className={`py-2 px-3 text-xs font-bold rounded-xl border transition-all ${
-                    role === 'RIDER'
-                      ? 'bg-[#0e302a] text-[#c5f36b] border-[#0e302a]'
-                      : 'bg-[#f7f8f3] border-gray-200 text-[#4a5f57]'
-                  }`}
-                >
-                  {t.riderRole}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setRole('DRIVER')}
-                  className={`py-2 px-3 text-xs font-bold rounded-xl border transition-all ${
-                    role === 'DRIVER'
-                      ? 'bg-[#0e302a] text-[#c5f36b] border-[#0e302a]'
-                      : 'bg-[#f7f8f3] border-gray-200 text-[#4a5f57]'
-                  }`}
-                >
-                  {t.driverRole}
-                </button>
-              </div>
-            </div>
-
-            {/* Inputs Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <label className="text-[10px] font-extrabold text-[#6e8077] uppercase tracking-wider">
-                  {t.nameLabel}
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  placeholder={t.namePlaceholder}
-                  className="w-full px-3 py-2 bg-[#f7f8f3] border border-gray-200 rounded-xl text-xs font-semibold text-[#0e302a] focus:outline-none focus:border-[#0e302a]"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-[10px] font-extrabold text-[#6e8077] uppercase tracking-wider">
-                  {t.phoneLabel}
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder={t.phonePlaceholder}
-                  className="w-full px-3 py-2 bg-[#f7f8f3] border border-gray-200 rounded-xl text-xs font-semibold text-[#0e302a] focus:outline-none focus:border-[#0e302a]"
-                />
-              </div>
-            </div>
-
-            {/* Driver License Input */}
-            {role === 'DRIVER' && (
-              <div className="space-y-1">
-                <label className="text-[10px] font-extrabold text-[#6e8077] uppercase tracking-wider">
-                  {t.licenseLabel}
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={licenseNumber}
-                  onChange={(e) => setLicenseNumber(e.target.value)}
-                  placeholder={t.licensePlaceholder}
-                  className="w-full px-3 py-2 bg-[#f7f8f3] border border-gray-200 rounded-xl text-xs font-semibold text-[#0e302a] focus:outline-none focus:border-[#0e302a]"
-                />
-              </div>
-            )}
-
-            {/* Camera Viewfinder & Preview */}
-            <div className="space-y-2">
-              <div className="text-[10px] font-extrabold text-[#6e8077] uppercase tracking-wider">
-                Facial Selfie Biometrics
-              </div>
-
-              <div className="relative w-full h-48 bg-[#0e302a] rounded-2xl overflow-hidden flex items-center justify-center border border-gray-200 shadow-inner">
-                {capturedPreview ? (
-                  <img
-                    src={capturedPreview}
-                    alt="Captured selfie preview"
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <>
-                    <video
-                      ref={videoRef}
-                      autoPlay
-                      playsInline
-                      muted
-                      className="w-full h-full object-cover -scale-x-100"
-                    />
-                    {/* Face oval guideline overlay */}
-                    <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
-                      <div className="w-28 h-36 border-2 border-dashed border-[#c5f36b] rounded-[50px] shadow-[0_0_15px_rgba(197,243,107,0.3)]"></div>
-                      <div className="absolute bottom-2 text-[10px] font-bold text-white bg-black/60 px-2 py-0.5 rounded-full">
-                        Center face in oval
-                      </div>
-                    </div>
-                  </>
-                )}
-              </div>
-
-              {/* Camera Actions */}
-              <div className="flex items-center gap-2">
-                {capturedPreview ? (
-                  <button
-                    type="button"
-                    onClick={startCamera}
-                    className="flex-1 py-2 bg-gray-100 hover:bg-gray-200 text-[#0e302a] rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all"
-                  >
-                    <RefreshCw className="w-3.5 h-3.5" />
-                    <span>{t.retakeBtn}</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={handleSnapPhoto}
-                    disabled={!cameraActive}
-                    className="flex-1 py-2.5 bg-[#0e302a] hover:bg-[#18473e] text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-all shadow-sm disabled:opacity-50"
-                  >
-                    <Camera className="w-4 h-4 text-[#c5f36b]" />
-                    <span>{t.snapBtn}</span>
-                  </button>
-                )}
-
-                {/* Upload File Input */}
-                <input
-                  type="file"
-                  ref={fileInputRef}
-                  accept="image/jpeg,image/png"
-                  onChange={handleFileUpload}
-                  className="hidden"
-                />
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="px-3 py-2 bg-white border border-gray-200 hover:bg-gray-50 text-[#0e302a] rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all"
-                  title={t.uploadBtn}
-                >
-                  <Upload className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">{t.uploadBtn}</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Error Notice */}
-            {error && (
-              <div className="p-3 bg-red-50 text-red-700 rounded-xl text-xs flex items-center gap-2 border border-red-200">
-                <AlertCircle className="w-4 h-4 shrink-0" />
-                <span>{error}</span>
-              </div>
-            )}
-
-            {/* Submit Button */}
-            <div className="pt-2">
-              <button
-                type="submit"
-                disabled={loading || !capturedBlob || !fullName || !phone}
-                className="w-full py-3.5 bg-[#c5f36b] hover:bg-[#b5e855] text-[#0e302a] font-display font-extrabold text-xs sm:text-sm rounded-xl flex items-center justify-center gap-2 shadow-md transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {loading ? (
-                  <span>{t.submitting}</span>
-                ) : (
-                  <>
-                    <span>{t.submitBtn}</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </>
-                )}
-              </button>
-            </div>
-
-            <p className="text-[10px] text-gray-400 text-center flex items-center justify-center gap-1 pt-1">
-              <ShieldCheck className="w-3.5 h-3.5 text-[#80a941]" />
-              <span>{t.privacyNote}</span>
-            </p>
-          </form>
-        )}
-
-      </div>
-    </div>
-  );
+  return <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#0F172A]/80 p-3 backdrop-blur-sm" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <section className="my-5 w-full max-w-2xl rounded-3xl bg-white p-5 shadow-2xl sm:p-8" role="dialog" aria-modal="true" aria-labelledby="biometric-title">
+      <header className="mb-5 flex items-start justify-between gap-4">
+        <div><span className="inline-flex items-center gap-2 rounded-full bg-amber-50 px-3 py-1 text-xs font-bold uppercase tracking-wide text-amber-700"><ShieldCheck size={15} /> TeboRide identity check</span><h2 id="biometric-title" className="mt-3 text-2xl font-extrabold text-[#0F172A]">{registered ? t.success : t.title}</h2><p className="mt-1 text-sm text-slate-600">{t.subtitle}</p></div>
+        <button onClick={onClose} aria-label={t.close} className="rounded-xl p-2 text-slate-500 hover:bg-slate-100"><X /></button>
+      </header>
+      {registered ? <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-6 text-center"><Check className="mx-auto text-emerald-600" size={42} /><p className="mt-3 font-bold text-emerald-800">{registered.verificationStatus} · {registered.userId}</p><button onClick={onClose} className="mt-5 rounded-xl bg-[#0F172A] px-5 py-3 font-bold text-white">{t.close}</button></div> : <>
+        <div className="mb-5 grid gap-3 sm:grid-cols-2"><label className="text-sm font-semibold text-slate-700">{t.role}<select value={role} onChange={(e) => { setRole(e.target.value); setVerification(null); }} className="mt-1 block w-full rounded-xl border border-slate-300 p-3"><option value="RIDER">{t.rider}</option><option value="DRIVER">{t.driver}</option></select></label><label className="text-sm font-semibold text-slate-700">{t.name}<input required value={name} onChange={(e) => {setName(e.target.value);setVerification(null)}} className="mt-1 block w-full rounded-xl border border-slate-300 p-3" /></label><label className="text-sm font-semibold text-slate-700">{t.phone}<input required value={phone} onChange={(e) => setPhone(e.target.value)} className="mt-1 block w-full rounded-xl border border-slate-300 p-3" /></label><label className="text-sm font-semibold text-slate-700">{t.documentNumber}<input required value={documentNumber} onChange={(e) => {setDocumentNumber(e.target.value);setVerification(null)}} className="mt-1 block w-full rounded-xl border border-slate-300 p-3" /></label>{role === 'DRIVER' && <label className="text-sm font-semibold text-slate-700">{t.license}<input required value={license} onChange={(e) => setLicense(e.target.value)} className="mt-1 block w-full rounded-xl border border-slate-300 p-3" /></label>}<label className="text-sm font-semibold text-slate-700">{t.password}<input type="password" required minLength={8} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} className="mt-1 block w-full rounded-xl border border-slate-300 p-3" /></label><label className="text-sm font-semibold text-slate-700">{t.pin}<input type="password" required inputMode="numeric" pattern="[0-9]{4}" maxLength={4} autoComplete="off" value={quickPin} onChange={(e) => setQuickPin(e.target.value.replace(/\D/g, '').slice(0, 4))} className="mt-1 block w-full rounded-xl border border-slate-300 p-3" /></label></div>
+        <BiometricVerification lang={lang} registration={registration} onRegistered={setRegistered} />
+        {error && <p role="alert" className="mt-4 flex gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700"><AlertCircle size={18} />{error}</p>}
+      </>}
+    </section>
+  </div>;
 }
-
